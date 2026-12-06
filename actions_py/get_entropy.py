@@ -1,85 +1,92 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+"""Gas-phase ZPE/TS and the Campbell-Sellers estimate of adsorbate entropy.
+
+Originally written by Qiang Li (2022).
+
+References:
+  1) https://janaf.nist.gov/tables/H-083.html (database)
+  2) https://wiki.fysik.dtu.dk/ase/ase/thermochemistry/thermochemistry.html
+  3) Campbell & Sellers, J. Am. Chem. Soc. 2012, 134, 18109-18115:
+         S_ads = 0.70 * S_gas - 3.3 R
+     (R expressed per molecule, i.e. k_B, when S is in eV/K.)
+
+Layout: ./OUTCAR (electronic energy) and ./freq/{POSCAR,OUTCAR}.
+Defaults describe NH3 (nonlinear, symmetry number 3, spin 0); change them
+with the options for other molecules.
+
+Usage:
+    get_entropy.py [--temperature 298.15] [--pressure 101325]
+                   [--geometry nonlinear] [--symmetry 3] [--spin 0]
+"""
+
 import sys
 from pathlib import Path
 
 repo_root = Path(__file__).resolve().parent.parent
-brain_root = repo_root / "brain"
-for candidate in (repo_root, brain_root):
-    if str(candidate) not in sys.path:
-        sys.path.insert(0, str(candidate))
+if str(repo_root) not in sys.path:
+    sys.path.insert(0, str(repo_root))
 
 from actions_py.bootstrap import ensure_repo_root
 
 ensure_repo_root()
 
-"""
-Created on Tue Jul 12 18:38:35 2022
-1) https://janaf.nist.gov/tables/H-083.html #Database
-2) https://wiki.fysik.dtu.dk/ase/ase/thermochemistry/thermochemistry.html
-3) For adsorption: J. Am. Chem. Soc. 2012, 134, 18109−18115
-# Sads = 0.70 * S_gas - 3.3 R   
-# slope = 0.7 
-# intercept = con.gas_constant * 3.3
-# TS_ads = TS_gas * slope + intercept
+import argparse
 
-
-@author: qli
-"""
-import numpy as np
-from ase.io import read, write
+from ase.io import read
 from ase.thermochemistry import IdealGasThermo
-from scipy import constants as con
+from ase.units import kB
+
+from brain.lattice import make_molecule_whole
+from brain.outcar import get_energy, get_vibrational_modes
+
+CS_SLOPE = 0.70
+CS_INTERCEPT_R = 3.3
 
 
-from brain.outcar import get_energy
+def campbell_sellers_entropy(s_gas_ev_per_k: float) -> float:
+    """Adsorbate entropy (eV/K) from the gas entropy (eV/K)."""
+    return CS_SLOPE * s_gas_ev_per_k - CS_INTERCEPT_R * kB
 
-potentialenergy = get_energy('./OUTCAR')
 
-
-def get_gas_ads_TS():
-    nsym = 3 # symmetry number of NH3
-    spin = 0 # spin of NH3.  
-    tem = 298.15
-    pre = 101325
-    model = read('./freq/POSCAR')
-
-    vib_energies = []
-    with open('./freq/OUTCAR') as f_in:
-        for line in f_in:
-            if 'cm-1' in line:
-                vib_e = float(line.rstrip().split()[-2])
-                vib_energies.append(vib_e)
-    
-    vib_energies = np.array(vib_energies[:-6])/1000 # For Gas, the last six are translation and rotation
-    
+def get_gas_ads_TS(temperature=298.15, pressure=101325.0, geometry="nonlinear",
+                   symmetry=3, spin=0, calc_dir="."):
+    """Return (ZPE, T*S_gas, T*S_ads) in eV for the gas in ``calc_dir``."""
+    calc = Path(calc_dir)
+    potentialenergy = get_energy(calc / "OUTCAR")
+    model = make_molecule_whole(read(calc / "freq" / "POSCAR"))
+    # ASE keeps the highest 3N-6 (3N-5) energies, discarding the
+    # translations and rotations.  Imaginary modes are excluded here.
+    vib_energies = [mode.energy_mev / 1000.0
+                    for mode in get_vibrational_modes(calc / "freq" / "OUTCAR")
+                    if not mode.imaginary]
     thermo = IdealGasThermo(vib_energies=vib_energies,
                             potentialenergy=potentialenergy,
                             atoms=model,
-                            geometry='nonlinear',
-                            symmetrynumber=nsym, spin=spin)
-    
+                            geometry=geometry,
+                            symmetrynumber=symmetry, spin=spin)
     zpe = thermo.get_ZPE_correction()
-
-    entropy = thermo.get_entropy(temperature=tem, pressure=pre,verbose=False) 
-    TS = tem * entropy
-    TS_ads = 0.70 * TS + con.gas_constant * 3.3
-    return zpe, TS, TS_ads
-
-zpe, TS, TS_ads = get_gas_ads_TS()
-# G = potentialenergy + zpe - TS
-# print(G)
-
-# H = thermo.get_enthalpy(temperature=298.15, verbose=False)
-# G = thermo.get_gibbs_energy(temperature=0, pressure=101325.,verbose=False)
-# print(G)
-# entropy = thermo.get_entropy(temperature=298.15, pressure=101325,verbose=False)
-# print(entropy*98.485*1000)
-# print(H, G, entropy)
-
-# G = thermo.get_gibbs_energy(temperature=298.15, pressure=101325.)
+    s_gas = thermo.get_entropy(temperature=temperature, pressure=pressure, verbose=False)
+    return zpe, temperature * s_gas, temperature * campbell_sellers_entropy(s_gas)
 
 
-# for tem in [100, 200, 298.15, 300, 400, 500, 600, 700, 800]:
-#     entropy_tem = thermo.get_entropy(temperature=tem, pressure=101325,verbose=False)
-#     print(tem, con.Avogadro * con.electron_volt * entropy_tem)
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--temperature", type=float, default=298.15)
+    parser.add_argument("--pressure", type=float, default=101325.0, help="Pa")
+    parser.add_argument("--geometry", choices=("monatomic", "linear", "nonlinear"), default="nonlinear")
+    parser.add_argument("--symmetry", type=int, default=3, help="Rotational symmetry number (default: 3, NH3)")
+    parser.add_argument("--spin", type=float, default=0)
+    args = parser.parse_args(argv)
+
+    zpe, ts_gas, ts_ads = get_gas_ads_TS(args.temperature, args.pressure, args.geometry,
+                                         args.symmetry, args.spin)
+    print(f"T = {args.temperature} K, P = {args.pressure} Pa")
+    print(f"ZPE (eV):        {zpe:.6f}")
+    print(f"T*S_gas (eV):    {ts_gas:.6f}")
+    print(f"T*S_ads (eV):    {ts_ads:.6f}   (Campbell-Sellers: 0.70 S_gas - 3.3 k_B)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

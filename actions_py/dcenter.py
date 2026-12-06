@@ -39,16 +39,18 @@ def integer_array(x,y):
 
 
 def get_dat_range(x, start, end):
-    l_start = [] 
-    l_end = []
-    for i, value  in enumerate(x):
-        if value >= start:
-            l_start.append(i)  # abbriviation for index_start 
-        if value >= end:
-            l_end.append(i)  # abbriviation for index_start 
-    index_s = l_start[0]
-    index_e = l_end[0]
-    return index_s, index_e   
+    """Return [index_s, index_e): first point >= start up to (excluding) the
+    first point >= end.  This historical upper-bound-exclusive convention is
+    kept so d-band centers stay comparable with earlier results."""
+    above_start = np.nonzero(x >= start)[0]
+    above_end = np.nonzero(x >= end)[0]
+    if len(above_start) == 0 or len(above_end) == 0:
+        raise SystemExit(f"Energy range {start} to {end} eV lies outside the data "
+                         f"({x[0]} to {x[-1]} eV).")
+    index_s, index_e = int(above_start[0]), int(above_end[0])
+    if index_e - index_s < 2:
+        raise SystemExit(f"Need at least two DOS points in [{start}, {end}) eV.")
+    return index_s, index_e
 
 ISPIN = data.shape[1] - 1
 x_in = data[:, 0]

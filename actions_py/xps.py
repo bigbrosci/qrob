@@ -1,55 +1,73 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+"""Prepare POSCAR_xps for a core-level (ICORELEVEL) calculation.
+
+Originally written by Qiang Li (2018-2019).  The selected atom (0-based
+index) is moved to the front as its own species block so that a separate
+POTCAR entry or core-hole settings can be applied to it, e.g. for atom 12 (O)
+in a Cu/C/O slab:  O  Cu C O  /  1  36 4 3.
+
+Ref: https://www.vasp.at/wiki/index.php/ICORELEVEL
+
+Usage:
+    xps.py ATOM_INDEX [-i POSCAR] [-o POSCAR_xps]
+"""
+
 import sys
 from pathlib import Path
 
 repo_root = Path(__file__).resolve().parent.parent
-brain_root = repo_root / "brain"
-for candidate in (repo_root, brain_root):
-    if str(candidate) not in sys.path:
-        sys.path.insert(0, str(candidate))
+if str(repo_root) not in sys.path:
+    sys.path.insert(0, str(repo_root))
 
 from actions_py.bootstrap import ensure_repo_root
 
 ensure_repo_root()
 
+import argparse
 
-'''
-Modified on 5th, March, 2019
-Written By Qiang on 8th, Nov, 2018
-This script is used to prepare the POSCAR for XPS calculations.
-More Information, please see: 
-1) http://cms.mpi.univie.ac.at/vasp/vasp/ICORELEVEL_tag_core_level_shifts.html
-2) our wiki: http://aliga.iciq.es/wiki/index.php/Xps.py 
-'''
+from ase.io import read, write
 
-import sys 
-from lattice import * 
-from mouth import *
 
-if len(sys.argv[:]) == 2:
-    script, atom_s = sys.argv[:]
-    atom_s = int(atom_s)  # _s stands for selected 
-    line_num_s = atom_s + 8
-else:
-    print('Command To use this script: xps.py  atom_numer')
+def symbol_runs(symbols):
+    runs = []
+    for symbol in symbols:
+        if runs and runs[-1][0] == symbol:
+            runs[-1][1] += 1
+        else:
+            runs.append([symbol, 1])
+    return [tuple(run) for run in runs]
 
-lines = read_car('POSCAR')[0]
-line_total = sum([int(i) for i in lines[6].strip().split()]) + 9  # Total line of POSCAR 
-ele_s = get_ele_name(lines, atom_s)    
 
-lines_deleted = delete_one_atom(lines, atom_s)
+def make_xps_structure(atoms, index):
+    """Return (atoms with ``index`` first, species/count groups for writing)."""
+    if not 0 <= index < len(atoms):
+        raise ValueError(f"atom index {index} is outside 0..{len(atoms) - 1}")
+    order = [index] + [i for i in range(len(atoms)) if i != index]
+    reordered = atoms[order]
+    # Keep the excited atom as a separate block even if the next atom has the
+    # same element; ASE would otherwise merge them into one group.
+    groups = [(reordered[0].symbol, 1)] + symbol_runs(reordered.get_chemical_symbols()[1:])
+    return reordered, groups
 
-### Save POSCAR_XPS file 
-f_out = open('POSCAR_xps', 'w')
-f_out.writelines(lines[0:5]) # Write head part
-f_out.write(ele_s + ' ' + ' '.join(lines_deleted[5].strip().split()) + '\n') # Write the Element line 
-# Write the Element Numbers line
-f_out.write('1 ' + ' ')
-f_out.write(' '.join(lines_deleted[6].strip().split()) + '\n')
-f_out.writelines(lines[7:9]) # Write Selective, Cartesian part
-f_out.writelines(lines[line_num_s])  # Write the selected atom coordinate
-f_out.writelines(lines_deleted[9:])  # Write the rest coordinates   
-f_out.close()
 
-print_xps()
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("index", type=int, help="0-based index of the atom with the core hole")
+    parser.add_argument("-i", "--input", default="POSCAR")
+    parser.add_argument("-o", "--output", default="POSCAR_xps")
+    args = parser.parse_args(argv)
+
+    atoms = read(args.input, format="vasp")
+    try:
+        reordered, groups = make_xps_structure(atoms, args.index)
+    except ValueError as exc:
+        parser.error(str(exc))
+    write(args.output, reordered, format="vasp", direct=False, vasp5=True, symbol_count=groups)
+    print(f"Wrote {args.output}: species blocks {' '.join(f'{s}:{n}' for s, n in groups)}")
+    print("Build the POTCAR in the same block order (the first entry is the excited atom).")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -23,7 +23,8 @@ from ase.io import read
 from ase.thermochemistry import HarmonicThermo, IdealGasThermo
 import numpy as np
 from scipy.constants import h, c, e
-from brain.outcar import get_energy
+from brain.lattice import make_molecule_whole
+from brain.outcar import get_energy, get_vibrational_modes
 import sys 
 
 def wavenumber_to_ev(wavenumber_cm1):
@@ -39,21 +40,15 @@ def get_energy_from_outcar(outcar_path):
         return None
     
 def extract_wavenumbers_from_outcar(outcar_path):
-    wavenumbers = []
-    with open(outcar_path, 'r') as file:
-        for line in file:
-            if ' f  =' in line:
-                # The frequency value is usually the 9th element when the line is split by spaces
-                wavenumber = float(line.split()[7])
-                wavenumbers.append(float(wavenumber))
-    # wavenumbers = list(set(wavenumbers))
-    wavenumbers = list(dict.fromkeys(wavenumbers))
+    """Real wavenumbers (cm-1) from one mode block, floored at 100 cm-1.
 
-    # Simplify the wavenumbers directly within this function
-    for i, nu in enumerate(wavenumbers):
-        if nu <= 100:
-            wavenumbers[i] = 100
-    return wavenumbers
+    One complete block avoids the NWRITE=3 repeat without deleting
+    degenerate modes (the former value-based deduplication did both).
+    """
+    wavenumbers = [mode.wavenumber_cm for mode in get_vibrational_modes(outcar_path)
+                   if not mode.imaginary]
+    # Low-frequency simplification policy of this script.
+    return [max(nu, 100.0) for nu in wavenumbers]
 
 
 ### Calculate free energies of gas species"
@@ -92,7 +87,7 @@ def get_free_energies_species(species, T):
         spin = 0
         
     if 'gas' in species: ### Calculate free energies of gas species"
-        thermo = IdealGasThermo(vib_energies = modes, potentialenergy = e, atoms = geom,
+        thermo = IdealGasThermo(vib_energies = modes, potentialenergy = e, atoms = make_molecule_whole(geom),
                                 geometry = geometry, symmetrynumber = symmetrynumber, spin = spin)
         P0 = 1e5 # [Pa]
         g0 = thermo.get_gibbs_energy(temperature = T, pressure = P0, verbose = False) # [eV]
@@ -103,12 +98,15 @@ def get_free_energies_species(species, T):
         thermo = HarmonicThermo(vib_energies = modes, potentialenergy = e)
         g0 = thermo.get_helmholtz_energy(temperature = T, verbose = False) # [eV}
         #S = thermo.get_entropy(temperature = T, verbose = False)  
+    else:
+        raise ValueError(f"{species!r}: directory name must contain 'gas' or 'surf'")
 
     return g0
 
-species = sys.argv[1]
-
-g0 = get_free_energies_species(species, 400)
-
-print(g0)
+if __name__ == "__main__":
+    if len(sys.argv) not in (2, 3):
+        sys.exit("Usage: get_G_NxHy.py SPECIES_DIR [TEMPERATURE_K=400]")
+    species = sys.argv[1].rstrip("/")
+    temperature = float(sys.argv[2]) if len(sys.argv) == 3 else 400.0
+    print(get_free_energies_species(species, temperature))
 

@@ -18,8 +18,8 @@ fi
 Nline=$(grep -n "magnetization (x)" OUTCAR | tail -n1 | cut -d: -f1)
 
 # atom count from CONTCAR or POSCAR (line 7 typical)
-POSFILE=CONTCAR
-[ -f POSCAR ] && POSFILE=POSCAR
+POSFILE=POSCAR
+[ -f CONTCAR ] && POSFILE=CONTCAR
 Natom=$(sed -n '7p' "$POSFILE" | awk '{s=0; for(i=1;i<=NF;i++) if($i~/^[0-9]+$/) s+= $i; } END{print s}')
 
 Nstart=$((Nline+4))

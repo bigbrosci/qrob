@@ -1,6 +1,26 @@
 # QRob Project Memory
 
-## Current Summary - 2026-10-30
+## Current Summary - 2026-12-06
+
+- Latest change: systematic script review and upgrade, committed on branch
+  `upgrade/2026-12-script-review` (not merged into main, not pushed). Details in the
+  2026-12-06 task log entry. Results that change scientific output:
+  get_mag.py values halved (old values were doubled); thermochemistry keeps
+  degenerate modes and counts NWRITE=3 repeats once; Campbell-Sellers sign
+  and units fixed; get_species_entropy computes G = E + ZPE - TS; ML_ICRITERIA
+  now really written; xml2mlab writes Cartesian, element-grouped positions;
+  GUI MAGMOM = database value x 1.3 like the CLI; vtotav axis spacing L/N.
+- Second pass (same day) fixed the items previously left open: gas
+  molecules split by PBC are rejoined before IdealGasThermo; job record path;
+  journal dict path; switch_atoms CLI; GUI LVDW; xdatcar import side effect;
+  tracked junk files untracked.
+- Evidence: synthetic tests only (90 passed). No cluster, VASP, Slurm or
+  real ML_AB validation.
+- Next: user review of the branch and merge decision; regenerate/check ML_AB
+  files made by the old xml2mlab.py; on the cluster, existing job records in
+  ~/bin/Q_robot/reports are still read until <repo>/reports/job_list.txt exists.
+
+## Previous Summary - 2026-10-30
 
 - Latest change: moved the standalone get_potcars.py from actions_py/ to
   ~/bin/qrob_private/anvil/get_potcars.py at the user's request. The earlier
@@ -30,6 +50,73 @@
   and filesystem permissions have not been checked.
 
 ## Task Log
+
+### 2026-12-06 - Systematic Script Review and Upgrade
+
+- Executor: Claude Code (Opus 5.5), user request "把qrob的所有脚本认真读一遍。然后系统性升级。"
+- Shared parsers (brain/outcar.py): new `get_vibrational_modes()` (one complete
+  mode block, degeneracy kept) and `get_total_magnetization()` (tot column).
+- Thermochemistry: zpe.py, zpe.sh, entropy.py (rewritten; undefined `Tem` bug),
+  get_entropy.py (Campbell-Sellers now 0.70 S - 3.3 kB in eV/K; was + R in
+  J/mol/K), get_species_entropy.py (G = E + ZPE - TS; old code added TS),
+  get_GS_species.py, get_G_NxHy.py (main guard, species validation).
+- Magnetism/INCAR: get_mag.py, update_incar.py, get_mag.sh (CONTCAR first);
+  brain/incar.py (ML_ICRITERI typo -> ML_ICRITERIA, duplicate NSW in mlmd,
+  freq_update no longer mutates global NCORE dict, exact-keyword
+  incar_alter/incar_delete, `magmom_string()` with MAGMOM_SCALE=1.3);
+  incar_gui/app.py MAGMOM endpoint uses `magmom_string()`.
+- Structures: cssm.py and brain/lattice.bottom() rewritten with ASE; xps.py
+  rewritten with ASE; rotate.py missing `print_rotate`; get_top_sites.py
+  UnboundLocalError and heavy unused imports; ring_count.py CLI;
+  cell_convert.py warns on angle changes.
+- Other: brain/kpoints.py (import-time POSCAR read, Py3 `//`, read_ibzkpt arg);
+  vtotav.py (spacing L/N, direction default); wf_plot.py (final E-fermi);
+  dcenter.py (clear range errors; exclusive end kept); brain/ml_ab.py
+  (Cartesian, element-grouped positions/forces); brain/journal.py (broken
+  import, 3 abbreviations); brain/potcar.py (no eval); job_path.py (Py3
+  wrapper of brain.job.get_path); registry.py entries corrected;
+  save_calculations.sh (no overwrite, exit 1 if nothing saved); get_ts.sh
+  (numeric sort).
+- Archived to deprecated/ (git mv, staged): job_check.py, rotate_gas.py,
+  get_intact_mol.py.
+- Docs: actions_py/USAGE.md, manual/py_usage.md, manual/bash_usage.md, HANDOFF.md.
+- Evidence (synthetic): baseline 63 passed -> 85 passed with
+  `/home/lqlhz/anaconda3/envs/qrob/bin/python -m pytest tests` (device: this
+  WSL2 machine, 2026-12-06); 21 of 22 new tests fail against the original
+  code; `bash -n` on changed shell scripts; GUI smoke test with base python3
+  (flask 3.1.3): calculate-magmom for Fe2O returned `2*3.28...  1*0.0216...`.
+- Limits: no live Slurm/VASP check; ML_AB change not compared with a
+  VASP-written ML_AB (medium confidence); flask absent in qrob env.
+- Not fixed (noted): tracked junk (`brain/__pycache__/*.pyc`,
+  `.ipynb_checkpoints`, `.DS_Store`); brain/job.py DEFAULT_REPORT points to
+  legacy ~/bin/Q_robot; gas CONTCAR may be split by PBC before IdealGasThermo;
+  switch_atoms.py argument naming; GUI D3 presets set obsolete LVDW;
+  xdatcar.py runs at import; get_pdf_infor.py untouched.
+- Next command: `/home/lqlhz/anaconda3/envs/qrob/bin/python -m pytest tests -q`
+
+### 2026-12-06 - Second Pass: Previously Noted Issues (user: "直接修改，然后提交分支")
+
+- Executor: Claude Code (Opus 5.5). Branch `upgrade/2026-12-script-review`.
+- brain/lattice.py `make_molecule_whole()`: rejoins PBC-split gas molecules
+  (bond graph from atom 0, minimum image for the rest), used by
+  get_GS_species.py, get_G_NxHy.py, get_entropy.py before IdealGasThermo.
+  Affects rotational entropy only when the CONTCAR molecule was split.
+- brain/job.py: report = $QROB_JOB_REPORT, else <repo>/reports/job_list.txt;
+  legacy ~/bin/Q_robot/reports/job_list.txt used if it exists and the new one
+  does not. reports/ is git-ignored.
+- brain/journal.py: dictionary from $QROB_JA_DICT or
+  <repo>/books/books_have_read/my_ja_dict.txt (old /home/robot path dropped).
+- actions_py/switch_atoms.py: `INDEX_A INDEX_B` swap; four-argument form
+  checks the given elements are the current ones (same result as the old
+  code for that use; the old manual described the opposite and now errors);
+  `--set I=ELE`; `-i/-o`.
+- incar_gui/task_config.json: LVDW removed from D3-0/D3-BJ/D4 (IVDW kept).
+- brain/xdatcar.py: no import-time file read; functions take `path`, cached.
+- Untracked (git rm --cached, files kept on disk): .DS_Store,
+  brain/.ipynb_checkpoints/..., brain/__pycache__/lattice.cpython-312.pyc;
+  .gitignore adds .DS_Store and reports/.
+- Evidence: 90 passed (5 new tests); GUI index 200 with base python3.
+- Still open: get_pdf_infor.py not reviewed in depth; ML_AB vs VASP check.
 
 ### 2026-10-30 - Move Standalone POTCAR Utility
 

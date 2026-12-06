@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 import sys
 from pathlib import Path
 
@@ -12,38 +13,15 @@ from actions_py.bootstrap import ensure_repo_root
 ensure_repo_root()
 
 import csv
-import numpy as np
-import pandas as pd
-from sys import argv
-import os
 import json
 
-from ase.io import read, write
-from ase.neighborlist import NeighborList, natural_cutoffs
-from ase.visualize import view
+import numpy as np
 from ase import Atoms
-from ase.io.vasp import read_vasp, write_vasp
+from ase.io import read
+from ase.neighborlist import NeighborList, natural_cutoffs
 
-import matplotlib.pyplot as plt
-plt.rc('font', size=18)
-import matplotlib.patches as patches
-from matplotlib.collections import PatchCollection
-from mpl_toolkits.mplot3d import Axes3D
-from matplotlib import cm
-from matplotlib.colors import ListedColormap
-
-from sklearn.model_selection import cross_val_score, KFold
-from sklearn.linear_model import LinearRegression, Ridge, Lasso, ElasticNet, BayesianRidge, LogisticRegression
-from sklearn.tree import DecisionTreeRegressor
-from sklearn.ensemble import RandomForestRegressor, GradientBoostingRegressor
-from sklearn.svm import SVR
-from sklearn.metrics import make_scorer, mean_absolute_error, mean_squared_error, r2_score
-from sklearn.neural_network import MLPRegressor
-from xgboost import XGBRegressor
-from sklearn.decomposition import PCA
-from sklearn.cross_decomposition import PLSRegression
-from sklearn.pipeline import make_pipeline
-
+# Analysis-only script: the former plotting / scikit-learn / xgboost imports
+# were unused and made it fail wherever those packages were absent.
 
 metal = 'Ru'
 
@@ -188,9 +166,8 @@ def get_CN_GA(path, mult=0.9):
     def get_one_site_string(site):
         cn_values = sorted(cn_of_connected_atoms[site])
         if len(cn_values) < 13:
-            cn_values += [0] * (13 - len(cn_values))  # Pad with zeros if less than 12 elements
-            cn_string = ''.join(number_to_letter(num) for num in cn_values)
-        return cn_string
+            cn_values += [0] * (13 - len(cn_values))  # Pad with zeros to 13 entries
+        return ''.join(number_to_letter(num) for num in cn_values)
     
     def get_one_top_site(site):
         groups = []
@@ -275,7 +252,7 @@ def get_CN_GA(path, mult=0.9):
 
     for sites in hollow_sites:
         key = '_'.join([str(i+1) for i in sites])
-        GA_dict[key] = get_one_bridge_site(sites)
+        GA_dict[key] = get_one_hollow_site(sites)
 
     groups = []
     GA_file = path + '/GA_dict.txt'
@@ -308,6 +285,7 @@ def get_CN_GA(path, mult=0.9):
     exposed_top_sites = [i + 1 for i in exposed_top_sites]
     return exposed_top_sites
 
-path = '.'
-top_sites = get_CN_GA(path, mult=0.9)
-print(top_sites)
+if __name__ == "__main__":
+    # Usage: get_top_sites.py [CALC_DIR=.]  (reads CALC_DIR/POSCAR; N and H are ignored)
+    path = sys.argv[1] if len(sys.argv) > 1 else '.'
+    print(get_CN_GA(path, mult=0.9))

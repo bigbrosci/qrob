@@ -1,12 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+import ast
+import os
 import re
 from pathlib import Path
-
-try:
-    from .data import ja as BUILTIN_JA
-except ImportError:
-    from data import ja as BUILTIN_JA
 
 ###### To get the abbriveation of the Journals ###############
 def rule_one(journal_name):
@@ -23,14 +20,15 @@ def rule_one(journal_name):
 
 def load_ja():
     '''Load journal abbreviations from a local dictionary file or fall back to built-ins.'''
-    candidates = [
-        Path('/home/robot/bin/Q_robot/books/books_have_read/my_ja_dict.txt'),
+    repo = Path(__file__).resolve().parent.parent
+    candidates = [Path(p).expanduser() for p in [os.environ.get('QROB_JA_DICT')] if p] + [
+        repo / 'books' / 'books_have_read' / 'my_ja_dict.txt',
         Path(__file__).resolve().parent / 'my_ja_dict.txt',
     ]
     for dict_file in candidates:
         if dict_file.exists():
-            return eval(dict_file.read_text())
-    return BUILTIN_JA
+            return ast.literal_eval(dict_file.read_text())
+    return ja
 
 def get_abb(journal):
     '''Get the abbreviation from the dictionary ja'''
@@ -122,7 +120,6 @@ def journal_analyzer(dict_bib):
         
     for key, value in ja.items():
         key = ' '.join(re.findall(r"[\w']+", key)).lower()
-        print(key)
         if journal == key: 
             dict_bib.update({'journal': value})
     return dict_bib    
@@ -243,13 +240,13 @@ ja = {
     'ACS Central Science': 'ACS Cent. Sci.',
     'Physical Review': 'Phys. Rev.',
     'Applied catalysis B Environmental': 'Appl. Catal. B',
-    '{Applied Catalysis A: General': 'Appl. Catal. A',
+    'Applied Catalysis A: General': 'Appl. Catal. A',
     'Science Advances': 'Sci. Adv.',
     'Sensors and Actuators B: Chemical': 'Sens. Actuator B-Chem.',
-    'Catalysis Science and Technology': 'Catal. Sci. Tech.',
+    'Catalysis Science and Technology': 'Catal. Sci. Technol.',
     'Zeitschrift für Physikalische Chemie': 'Z. Phys. Chem.-Stoch. Ve.',
     'Journal of Industrial and Engineering Chemistry': 'J. Ind. Eng. Chem.',
-    'Renewable and Sustainable Energy Reviews': 'Rev. Mod. Phys.',
+    'Renewable and Sustainable Energy Reviews': 'Renew. Sustain. Energy Rev.',
     'Journal of Physics F: Metal Physics': 'J. Phys. F: Metal Phys.',
     'Transactions of the Faraday Society': 'Trans. Faraday Soc.',
     'The Chemical Educator': 'Chem. Educator',

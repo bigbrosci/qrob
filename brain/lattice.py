@@ -546,18 +546,14 @@ print pairs
     return  list_pair  
 
 def bottom(file_in):
-    '''This function is used to pull the cetered atoms (by using ASE) back to the bottom. '''
-    lines = read_car(file_in)[0]
-    coord = [float(line.rstrip().split()[2]) for line in lines[9:]]
-    bottom = min(coord)
-    #out_put = open(file_in + '_bottomed', 'w')
-    out_put = open(file_in, 'w')
-    out_put.writelines(i for i in lines[0:9])
-    for line in lines[9:]:
-        infor = line.rstrip().split()
-        infor[2] = str(float(infor[2]) - bottom)
-        out_put.write('   '.join(infor) + '\n')
-    out_put.close()    
+    """Move the lowest atom of a VASP structure to z = 0, in place.
+
+    Uses ASE so files with or without selective dynamics are both handled
+    (the former line-based version assumed a "Selective dynamics" line).
+    """
+    atoms = read(file_in, format='vasp')
+    atoms.translate((0.0, 0.0, -atoms.positions[:, 2].min()))
+    write(file_in, atoms, format='vasp', direct=False, vasp5=True)
 
 
 def bm_fitting(file_in):
@@ -579,3 +575,45 @@ def bm_fitting(file_in):
     x1 = (math.sqrt(4*c2**2 - 12*c1*c3) - 2*c2)/(6*c3) 
     lp = 1/math.sqrt(x1)
     print('The final lattice parameter is: %s  ' %(lp) )
+
+
+def make_molecule_whole(atoms, bond_scale=1.3):
+    """Return a non-periodic copy of a gas molecule with PBC-split bonds rejoined.
+
+    VASP wraps atoms into the cell, so a molecule near a cell face can come
+    back split across the box.  IdealGasThermo then computes the moments of
+    inertia (rotational entropy) of a geometry many Å wide.  Atoms are joined
+    along bonds (ASE natural cutoffs x ``bond_scale``) starting from atom 0;
+    atoms not reached through bonds are placed at their minimum-image
+    position relative to atom 0.  Only meant for isolated molecules.
+    """
+    from ase.geometry import find_mic
+    from ase.neighborlist import NeighborList, natural_cutoffs
+
+    mol = atoms.copy()
+    if len(mol) > 1 and mol.cell.rank == 3:
+        mol.set_pbc(True)
+        cutoffs = [r * bond_scale for r in natural_cutoffs(mol)]
+        nl = NeighborList(cutoffs, self_interaction=False, bothways=True, skin=0.0)
+        nl.update(mol)
+        pos = mol.get_positions()
+        cell = np.array(mol.cell)
+        new = pos.copy()
+        seen = {0}
+        queue = [0]
+        while queue:
+            i = queue.pop()
+            neighbors, offsets = nl.get_neighbors(i)
+            for j, off in zip(neighbors, offsets):
+                if j in seen:
+                    continue
+                new[j] = new[i] + pos[j] + off @ cell - pos[i]
+                seen.add(j)
+                queue.append(j)
+        for j in range(len(mol)):
+            if j not in seen:
+                vec, _ = find_mic(pos[j] - pos[0], cell, pbc=True)
+                new[j] = new[0] + vec
+        mol.set_positions(new)
+    mol.set_pbc(False)
+    return mol

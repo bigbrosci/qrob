@@ -8,9 +8,9 @@ Modes:
   vacuum level, Fermi energy, and work function, then plot them together
 
 Examples:
-  python wplot.py
-  python wplot.py --mode locpot-z --input LOCPOT_Z --output workfunction.pdf
-  python wplot.py --mode locpot --locpot LOCPOT --outcar OUTCAR --output Pot_vs_Z.png
+  python wf_plot.py
+  python wf_plot.py --mode locpot-z --input LOCPOT_Z --output workfunction.pdf
+  python wf_plot.py --mode locpot --locpot LOCPOT --outcar OUTCAR --output Pot_vs_Z.png
 """
 
 import sys
@@ -50,13 +50,9 @@ def read_locpot_z(path: str) -> tuple[np.ndarray, np.ndarray, str, str]:
 
 
 def extract_fermi_energy(outcar_path: str) -> float:
-    with open(outcar_path, "r", encoding="utf-8") as handle:
-        for line in handle:
-            if "E-fermi" in line:
-                return float(line.split()[2])
-            if "Fermi energy" in line:
-                return float(line.split()[2])
-    raise ValueError("Fermi energy not found in OUTCAR.")
+    """Final E-fermi of the OUTCAR (the first one belongs to the first SCF step)."""
+    from brain.outcar import get_fermi
+    return float(get_fermi(outcar_path))
 
 
 def plot_locpot_z(input_path: str, output_path: str, show: bool) -> None:

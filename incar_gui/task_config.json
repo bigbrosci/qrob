@@ -28,19 +28,16 @@
   "Correction": {
     "D3-0": {
       "params": {
-        "LVDW": "T",
         "IVDW": "11"
       }
     },
     "D3-BJ": {
       "params": {
-        "LVDW": "T",
         "IVDW": "12"
       }
     },
     "D4": {
       "params": {
-        "LVDW": "T",
         "IVDW": "13"
       }
     },

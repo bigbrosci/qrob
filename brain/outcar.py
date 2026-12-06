@@ -191,6 +191,53 @@ def get_frequencies(path="OUTCAR"):
     return real, real_mev, imag, imag_mev
 
 
+_MODE_LINE = re.compile(
+    r"^\s*(\d+)\s+f(/i)?\s*=.*?(" + _NUMBER + r")\s+cm-1\s+(" + _NUMBER + r")\s+meV"
+)
+
+
+@dataclass
+class VibrationalMode:
+    index: int
+    wavenumber_cm: float
+    energy_mev: float
+    imaginary: bool
+
+
+def get_vibrational_modes(path="OUTCAR"):
+    """Return one complete set of normal modes from a frequency OUTCAR.
+
+    VASP prints the mode list more than once (for example NWRITE=3 repeats it
+    after division by sqrt(mass)).  Blocks are split where the mode index
+    restarts at 1, and the longest block (the first of equal length) is
+    returned.  Degenerate modes with identical frequencies are kept: removing
+    repeated *values* would discard real modes, e.g. the CO2 bending pair.
+    """
+    blocks = []
+    current = []
+    for line in iter_lines(path):
+        if "cm-1" not in line or "f" not in line:
+            continue
+        match = _MODE_LINE.match(line)
+        if not match:
+            continue
+        index = int(match.group(1))
+        if index == 1 and current:
+            blocks.append(current)
+            current = []
+        current.append(VibrationalMode(
+            index=index,
+            wavenumber_cm=_number(match.group(3)),
+            energy_mev=_number(match.group(4)),
+            imaginary=match.group(2) is not None,
+        ))
+    if current:
+        blocks.append(current)
+    if not blocks:
+        return []
+    return max(blocks, key=len)
+
+
 def get_imaginary_mode(path, natoms, mass_weighted=False, masses=None):
     """Return the strongest imaginary mode, optionally divided by sqrt(atomic mass)."""
     divide_by_mass = False
@@ -356,6 +403,15 @@ def get_mag(path="OUTCAR"):
         elif result:
             break
     return result
+
+
+def get_total_magnetization(path="OUTCAR"):
+    """Return {1-based ion: total moment} from the final x-magnetization table.
+
+    The table columns are s, p, d[, f], tot; only the final ``tot`` column is
+    the per-ion moment.  Summing every column would double count it.
+    """
+    return {ion: values[-1] for ion, values in get_mag(path).items() if values}
 
 
 def get_vdw(path="OUTCAR"):

@@ -29,6 +29,7 @@ ensure_repo_root()
 import argparse
 
 import numpy as np
+from ase.cell import Cell
 from ase.io import read, write
 
 
@@ -106,6 +107,18 @@ def main() -> None:
         new_cell = build_diagonal_cell(old_cell)
     else:
         new_cell = build_ab_plane_cell(old_cell)
+
+    # Only a rigid rotation preserves the crystal.  If the new cell has
+    # different angles (or c is moved) while Cartesian positions are kept,
+    # the periodic images - and hence the structure - change.
+    angle_change = np.abs(atoms.cell.cellpar()[3:] - Cell(new_cell).cellpar()[3:]).max()
+    if angle_change > 1e-3:
+        print(
+            f"Warning: cell angles change by up to {angle_change:.3f} deg. "
+            "This is not a rotation of the same crystal; check the output "
+            "(use --scale-atoms to keep fractional coordinates instead).",
+            file=sys.stderr,
+        )
 
     atoms.set_cell(new_cell, scale_atoms=args.scale_atoms)
     write(args.output, atoms, format="vasp", direct=not args.cartesian, vasp5=True)

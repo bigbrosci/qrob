@@ -27,7 +27,9 @@ its MKM parameters, model states, and instructions are not QRob defaults.
 | actions_py/ | Python command entrypoints; current examples in actions_py/USAGE.md |
 | brain/ | Shared parsers, parameter data, and helpers |
 | actions_bash/ | Shell utilities and Slurm automation |
-| tests/ | Existing parser and analysis regression checks |
+| tests/ | Parser and analysis regression checks (`tests/test_upgrade_2026_12.py` covers the 2026-12 fixes) |
+| reports/ | Local, git-ignored Slurm job-record cache (`$QROB_JOB_REPORT` overrides) |
+| deprecated/ | Archived scripts with missing legacy dependencies (`gpm`, `lignin_ga`) or PBS-only logic; not entry points |
 | install/ | Shell setup snippets and qrob_env.yml |
 | incar_gui/ | Separate Flask INCAR interface; see its INTRODUCTION.md |
 | manual/ | Broader and historical documentation; verify examples against code |

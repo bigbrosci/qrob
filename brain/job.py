@@ -9,6 +9,7 @@ import getpass
 import re
 import shutil
 import subprocess
+import os
 from typing import Iterable
 
 try:
@@ -17,7 +18,25 @@ except ImportError:
     from outcar import summarize_convergence
 
 
-DEFAULT_REPORT = Path.home() / "bin" / "Q_robot" / "reports" / "job_list.txt"
+LEGACY_REPORT = Path.home() / "bin" / "Q_robot" / "reports" / "job_list.txt"
+
+
+def _default_report() -> Path:
+    """Job-record cache: $QROB_JOB_REPORT, else <repo>/reports/job_list.txt.
+
+    The pre-2026-12 location ~/bin/Q_robot/reports/job_list.txt is still used
+    when it exists and the new file does not, so existing records are kept.
+    """
+    env = os.environ.get("QROB_JOB_REPORT")
+    if env:
+        return Path(env).expanduser()
+    report = Path(__file__).resolve().parent.parent / "reports" / "job_list.txt"
+    if not report.exists() and LEGACY_REPORT.exists():
+        return LEGACY_REPORT
+    return report
+
+
+DEFAULT_REPORT = _default_report()
 
 
 @dataclass

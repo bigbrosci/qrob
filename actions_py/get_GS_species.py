@@ -12,7 +12,8 @@ from pathlib import Path
 repo_root = Path(__file__).resolve().parent.parent
 if str(repo_root) not in sys.path:
     sys.path.insert(0, str(repo_root))
-from brain.outcar import get_energy, iter_lines
+from brain.lattice import make_molecule_whole
+from brain.outcar import get_energy, get_vibrational_modes, iter_lines
 
 from ase.io import read
 from ase.thermochemistry import HarmonicThermo, IdealGasThermo
@@ -37,7 +38,6 @@ GAS_PROPERTIES = {
 
 ENERGY_RE = re.compile(r"energy\(sigma->0\)\s*=\s*([-+0-9.Ee]+)")
 TOTEN_RE = re.compile(r"free energy\s+TOTEN\s*=\s*([-+0-9.Ee]+)")
-WAVENUMBER_RE = re.compile(r"([-+0-9.]+)\s+cm-1")
 
 
 def dft_energy(outcar: Path) -> float:
@@ -62,25 +62,21 @@ def frequency_outcar(calc_dir: Path) -> Path:
 
 
 def vibrational_energies(calc_dir: Path) -> list[float]:
-    """Read real VASP modes and return their energies in eV."""
-    freq_file = frequency_outcar(calc_dir)
-    wavenumbers: list[float] = []
-    with freq_file.open(errors="replace") as handle:
-        for line in handle:
-            # Imaginary modes are printed as ``f/i=`` and are not thermodynamic
-            # vibrational modes.
-            if " f  =" not in line:
-                continue
-            match = WAVENUMBER_RE.search(line)
-            if match:
-                wavenumbers.append(float(match.group(1)))
+    """Read real VASP modes and return their energies in eV.
 
+    Imaginary modes (``f/i=``) are not thermodynamic vibrations and are
+    excluded.  One complete mode block is used: this removes the repeated
+    NWRITE=3 listing without deleting genuinely degenerate modes, which the
+    former exact-value deduplication did (e.g. one of the CO2 bends).
+    """
+    freq_file = frequency_outcar(calc_dir)
+    wavenumbers = [
+        mode.wavenumber_cm
+        for mode in get_vibrational_modes(freq_file)
+        if not mode.imaginary
+    ]
     if not wavenumbers:
         raise ValueError(f"no real vibrational modes found in {freq_file}")
-
-    # VASP output can occasionally repeat a frequency block.  Preserve order
-    # while removing exact duplicate values.
-    wavenumbers = list(dict.fromkeys(wavenumbers))
     return [number * h * c * 100.0 / e for number in wavenumbers]
 
 
@@ -88,11 +84,9 @@ def atoms_from(calc_dir: Path):
     for filename in ("CONTCAR", "POSCAR"):
         path = calc_dir / filename
         if path.is_file():
-            atoms = read(path)
-            # VASP structures are periodic by default, but an isolated molecule
-            # passed to IdealGasThermo must be non-periodic.
-            atoms.set_pbc(False)
-            return atoms
+            # IdealGasThermo needs a non-periodic molecule; rejoin atoms that
+            # VASP wrapped across the cell boundary first.
+            return make_molecule_whole(read(path))
     raise FileNotFoundError(f"neither CONTCAR nor POSCAR found in {calc_dir}")
 
 

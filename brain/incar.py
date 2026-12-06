@@ -5,6 +5,7 @@ leading to the death of your scientific career and the inability to publish pape
 '''
 
 import os
+import re
 import sys
 from difflib import SequenceMatcher
 
@@ -117,12 +118,12 @@ tasks_incar = {
 'd_cal_vdwD3zero'  : {'IVDW':'11' },
 'd_cal_vdwD3bj'    : {'IVDW':'12' },
 'd_cal_mltrain'    : {'ML_LMLFF':'T', 'ML_MODE':'train', 'ML_MB':'4000', 'ML_IERR' : '1', 'ML_OUTPUT_MODE': '1', 
-                      'ML_ICRITERI':'0', 'ML_CTIFOR': '0.02', 'ML_SCLC_CTIFOR': '0.5' },
+                      'ML_ICRITERIA':'0', 'ML_CTIFOR': '0.02', 'ML_SCLC_CTIFOR': '0.5' },
 'd_cal_mlselect'   : {'ML_LMLFF':'T', 'ML_MODE':'select', 'ML_MCONF_NEW':'10', 'ML_MB':'4000', 'ML_IERR':'1','ML_OUTPUT_MODE':'1', 'ML_ICRITERIA':'3', 'ML_CTIFOR':'0.002','ML_CDOUB':'4'},
 'd_cal_mlrefit'    : {'ML_LMLFF':'T', 'ML_MODE':'refit', 'ML_RCUT1':'10', 'ML_RCUT2':'6.0', 'ML_W1':'0.1', 'ML_MRB1':'15', 'ML_MRB2':'10', 
                       'ML_SION1':'0.5', 'ML_LMAX2':'3', 'ML_SIGW0':'1','ML_EPS_LO':'1E-11', 'ML_LSPARSDES': 'F' },
 'd_cal_mlmd'       : {'ML_MODE':'run', 'ML_OUTBLOCK':'50', 'ML_OUTPUT_MODE':'0', 'IBRION':'0', 'TEBEG':'300', 'TEEND':'800', 
-                      'MDALGO': '2', 'SMASS':'0', 'NBLOCK':'50', 'POTIM':'1', 'NSW ':'500000'}, 
+                      'MDALGO': '2', 'SMASS':'0', 'NBLOCK':'50', 'POTIM':'1', 'NSW':'500000'}, 
 #'d_cal_vdwoptB86b' : {'GGA':'MK','PARAM1':'0.1234','PARAM2':'1.0000','LUSE_VDW':'.TRUE.','AGGAC':'0.0000','LASPH':'.TRUE.'},
 #'d_cal_vdwoptB88'  : {'GGA':'BO','PARAM1':'0.1833333333','PARAM2':'0.2200000000','LUSE_VDW':'.TRUE.','AGGAC':'0.0000','LASPH':'.TRUE.'},
 #'d_cal_vdwoptPBE'  : {'GGA':'OR','LUSE_VDW':'.TRUE.','AGGAC':'0.0000','LASPH':'.TRUE.'},
@@ -205,8 +206,8 @@ def neb_update(neb):
 
 
 def freq_update(freq):
-    del standard_incar['d_ncore']
-    return standard_incar
+    """Frequency jobs (IBRION=5-8) must not set NCORE; handled in generate_incar."""
+    return freq
 
 
 def magmom_total(magmom_str):
@@ -230,6 +231,28 @@ def magmom_total(magmom_str):
     return total
 
 
+MAGMOM_SCALE = 1.3
+
+
+def magmom_string(symbols):
+    """MAGMOM for symbols in POSCAR order: database moment (else data.py) x 1.3.
+
+    Consecutive runs are written as count*value so the order matches POSCAR
+    even when an element appears in more than one block.
+    """
+    groups = []
+    for symbol in symbols:
+        if groups and groups[-1][0] == symbol:
+            groups[-1][1] += 1
+        else:
+            groups.append([symbol, 1])
+    parts = []
+    for symbol, count in groups:
+        moment = MAGMOM_SCALE * float(mag_value_database.get(symbol, mag_value.get(symbol, 0.0)))
+        parts.append(f"{count}*{moment}")
+    return "  ".join(parts)
+
+
 def spin_update(ispin):
     """Compute MAGMOM from POSCAR symbols.
 
@@ -242,22 +265,10 @@ def spin_update(ispin):
     try:
         atoms = read("POSCAR")
     except FileNotFoundError:
-        print("POSCAR cannot be found. Exiting.")
-        return
+        print("POSCAR cannot be found; MAGMOM not set.")
+        return ispin
 
-    symbols = atoms.get_chemical_symbols()
-    element_counts = {}
-
-    for symbol in symbols:
-        element_counts[symbol] = element_counts.get(symbol, 0) + 1
-
-    magmom_list = []
-    for symbol, count in element_counts.items():
-        magmom_per_atom = mag_value_database.get(symbol, mag_value.get(symbol, 0.0))
-        magmom_per_atom = 1.3 * float(magmom_per_atom)
-        magmom_list.append(f"{count}*{magmom_per_atom}")
-
-    magmom_str = "  ".join(magmom_list)
+    magmom_str = magmom_string(atoms.get_chemical_symbols())
     total_magmom = magmom_total(magmom_str)
     ispin.update({'MAGMOM': magmom_str, '_magmom_total': total_magmom, '_low_magmom': total_magmom < 1.0})
 
@@ -285,7 +296,7 @@ def analyze_tasks(tasks):
         print("You cannot set more than one vdW type at the same time.")
         print(f"Detected vdW types: {' '.join(vdw_list)}")
         print("Please confirm your vdW type and rerun the command.")
-        exit()
+        sys.exit(1)
 
     for task in tasks:
         for k_task, v_task in tasks_incar.items():
@@ -310,8 +321,11 @@ def analyze_tasks(tasks):
 
 def generate_incar(standard_incar, dict_tasks, dict_task_groups):
     """Create the INCAR file from the supplied parameter groups."""
+    skip_ncore = str(dict_tasks.get('IBRION', '')).strip() in ('5', '6', '7', '8')
     with open('INCAR', 'w') as incar_out:
         for k_std, v_std in standard_incar.items():
+            if skip_ncore and k_std == 'd_ncore':
+                continue
             incar_out.write('%s\n' % (k_std.upper().replace('D_', '#')))
             for k, v in v_std.items():
                 if k not in dict_tasks:
@@ -332,34 +346,42 @@ def generate_incar(standard_incar, dict_tasks, dict_task_groups):
                 incar_out.write('ISPIN = 1 \n')
 
 
-def incar_alter(parameter, value):
+def _sets_parameter(line, parameter):
+    """True if an INCAR line assigns exactly ``parameter`` (case-insensitive)."""
+    code = re.split(r'[#!]', line, maxsplit=1)[0]
+    for statement in code.split(';'):
+        if '=' in statement and statement.split('=', 1)[0].strip().upper() == parameter.strip().upper():
+            return True
+    return False
+
+
+def incar_alter(parameter, value, path='INCAR'):
     """Change or append a parameter in the INCAR file."""
-    with open('INCAR') as myfile:
-        contents = myfile.read()
-    exists = parameter in contents
-
-    if exists:
-        with open('INCAR') as infile:
-            lines = infile.readlines()
-        with open('INCAR', 'w') as outfile:
-            for line in lines:
-                if parameter in line:
-                    outfile.write('%s = %s\n' % (parameter, value))
-                else:
-                    outfile.write(line)
-    else:
-        with open('INCAR', 'a+') as outfile:
-            outfile.write('%s = %s\n' % (parameter, value))
-
-
-def incar_delete(parameter):
-    """Remove a parameter from the INCAR file."""
-    with open('INCAR') as infile:
+    with open(path) as infile:
         lines = infile.readlines()
-    with open('INCAR', 'w') as outfile:
-        for line in lines:
-            if parameter not in line:
-                outfile.write(line)
+    found = False
+    out = []
+    for line in lines:
+        if _sets_parameter(line, parameter):
+            if not found:
+                out.append('%s = %s\n' % (parameter, value))
+                found = True
+        else:
+            out.append(line)
+    if not found:
+        if out and not out[-1].endswith('\n'):
+            out[-1] += '\n'
+        out.append('%s = %s\n' % (parameter, value))
+    with open(path, 'w') as outfile:
+        outfile.writelines(out)
+
+
+def incar_delete(parameter, path='INCAR'):
+    """Remove a parameter from the INCAR file."""
+    with open(path) as infile:
+        lines = infile.readlines()
+    with open(path, 'w') as outfile:
+        outfile.writelines(line for line in lines if not _sets_parameter(line, parameter))
 
 
 def set_ncore(ncore):
@@ -371,13 +393,14 @@ def set_ncore(ncore):
     with open('INCAR') as file_in:
         lines = file_in.readlines()
 
+    ibrion = None
     for line in lines:
-        if 'IBRION' in line:
-            value = line.rstrip().split('=')[1].strip()
-            if value not in ['5', '6', '7', '8']:
-                incar_alter('NCORE', ncore)
-            else:
-                incar_delete('NCORE')
+        if _sets_parameter(line, 'IBRION'):
+            ibrion = re.split(r'[#!;]', line.split('=', 1)[1])[0].strip()
+    if ibrion in ('5', '6', '7', '8'):
+        incar_delete('NCORE')
+    else:
+        incar_alter('NCORE', ncore)
 
 
 def similar(a, b):

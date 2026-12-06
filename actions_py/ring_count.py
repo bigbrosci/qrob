@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 import sys
 from pathlib import Path
 
@@ -86,22 +87,28 @@ def find_hexagonal_rings(atoms, cutoff=1.6, min_angle=110, max_angle=130):
 
     return [list(ring) for ring in hexagonal_rings]
 
-# Read the XYZ file
-atoms = read('./graphene.xyz')
+def main(argv=None):
+    """Usage: ring_count.py [STRUCTURE=graphene.xyz] [-o hexagonal_rings.txt]"""
+    import argparse
+    parser = argparse.ArgumentParser(description="Count six-membered rings (0-based atom indices).")
+    parser.add_argument("structure", nargs="?", default="graphene.xyz")
+    parser.add_argument("-o", "--output", default="hexagonal_rings.txt")
+    parser.add_argument("--cutoff", type=float, default=1.6, help="Neighbor cutoff radius in A (default: 1.6)")
+    args = parser.parse_args(argv)
 
-# Find hexagonal rings
-hexagonal_rings = find_hexagonal_rings(atoms)
+    atoms = read(args.structure)
+    hexagonal_rings_sorted = sorted(find_hexagonal_rings(atoms, cutoff=args.cutoff), key=lambda x: x[0])
 
-# Sort the rings by the first element of each ring
-hexagonal_rings_sorted = sorted(hexagonal_rings, key=lambda x: x[0])
-
-# Print the results
-print(f"Number of unique hexagonal rings: {len(hexagonal_rings_sorted)}")
-for i, ring in enumerate(hexagonal_rings_sorted):
-    print(f"Ring {i+1}: Atoms {ring}")
-
-# Optionally, save the results to a file
-with open('./hexagonal_rings.txt', 'w') as f:
-    f.write(f"Number of unique hexagonal rings: {len(hexagonal_rings_sorted)}\n")
+    print(f"Number of unique hexagonal rings: {len(hexagonal_rings_sorted)}")
     for i, ring in enumerate(hexagonal_rings_sorted):
-        f.write(f"Ring {i+1}: Atoms {ring}\n")
+        print(f"Ring {i+1}: Atoms {ring}")
+
+    with open(args.output, 'w') as f:
+        f.write(f"Number of unique hexagonal rings: {len(hexagonal_rings_sorted)}\n")
+        for i, ring in enumerate(hexagonal_rings_sorted):
+            f.write(f"Ring {i+1}: Atoms {ring}\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

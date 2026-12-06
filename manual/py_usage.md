@@ -24,7 +24,7 @@ The `actions_py/` folder gathers the Python utilities that wrap the `brain/` kno
 
 - `bottom.py` – reads `POSCAR`/`CONTCAR`, shifts the structure so the lowest atom is at a fixed Z (default +0.1 Å), and writes `_bottomed` output; add `--set-c-vacuum 15` to also reset the `c` vector to `z_max + 15 Å`, which replaces the old `bottom_slab.py` behavior.
 - `center_atoms.py` – centers and wraps the atoms in a POSCAR to the cell center; usage: `center_atoms.py POSCAR` and the script writes `POSCAR_centered`.
-- `cssm.py` – generates Slab POSCARs for the metals listed in `brain.data.dict_metals`; simply run `cssm.py` to cleave multiple surfaces (bcc 110, hcp 0001, fcc 111) and write the resulting files with the appropriate element line already inserted.
+- `cssm.py` – builds close-packed slabs with ASE (bcc 110, hcp 0001, fcc 111) using lattice data in `brain.data.dict_metals`; run `cssm.py METAL [N]`. The bottom two layers are fixed and the slab starts at z = 0.
 - `expand.py` – expands a VASP cell by integer multiples; call `expand.py POSCAR Nx Ny Nz` to produce `POSCARex` with the enlarged supercell.
 - `move_atoms.py` – copies atom subsets from `file_from` to `file_to` (e.g., transfer adsorbates between slabs); invoke via `move_atoms.py POSCAR_small POSCAR_large C H 12`.
 - `move_slab.py` – adjusts a slab so the bottom atom is at `z≈0.2 Å` and adds 15 Å vacuum on top; run `move_slab.py` (it reads `POSCAR` and writes `POSCAR_new`).
@@ -32,7 +32,7 @@ The `actions_py/` folder gathers the Python utilities that wrap the `brain/` kno
 - `swap_atoms.py` – unified atom-position swapping helper. Use `within` to swap two atoms inside one POSCAR, or `between` to copy positions from one file into another. Examples:
   - `swap_atoms.py within 3 8 -i POSCAR -o POSCAR_swapped`
   - `swap_atoms.py between -A POSCAR_A -B POSCAR_B -s 1 2 -f 5 6`
-- `switch_atoms.py` – switch the chemical symbols of two atoms in a single POSCAR using 0-based indices: `python switch_atoms.py 7 Mo 19 Ni` swaps atom 7 to Mo and atom 19 to Ni.
+- `switch_atoms.py` – swap the elements of two atoms (0-based): `switch_atoms.py 7 19`, or `switch_atoms.py 7 Mo 19 Ni` which first checks that atom 7 is Mo and atom 19 is Ni (result: 7 = Ni, 19 = Mo; same as the old code). `--set 7=Ni` sets elements explicitly; `-i/-o` choose files (default `POSCAR` → `POSCAR_switched`).
 - `reformat.py` – convert coordinates between direct and cartesian; usage `reformat.py POSCAR d` (or `c`) and the output file is named `<input>_direct` (or `_cartesian`).
 - `sort_atoms.py` – unified atom-sorting helper. Use `--mode element` to group by element, `--mode z` to sort all atoms by Cartesian `z`, or `--mode z-within-element` to sort by `z` inside each element group. Examples:
   - `sort_atoms.py -i POSCAR --mode element --elements Fe C H O`
@@ -68,7 +68,7 @@ The `actions_py/` folder gathers the Python utilities that wrap the `brain/` kno
 - `bm.py` – fit Birch–Murnaghan data; supply a CSV with lattice parameter and energy columns (for example, `bm.py data.csv`).
 - `get_bader.py` – unified Bader-charge helper. It parses `ACF.dat`, `POTCAR`, and `POSCAR`, writes `bader_all.csv` plus `bader_charges.dat`, and can print selected atoms by element or atom index/range.
 - `get_bandgap.py` – compute band-edge energies from `OUTCAR`/`EIGENVAL`; pass optional directory/`;g` to tune the Fermi level.
-- `get_mag.py` & `get_mag_ase.py` – print per-atom magnetizations; the former uses `brain.outcar.get_mag` (can take element/index selectors), while the latter relies purely on ASE and supports `--outcar`, `--index`, and JSON/text outputs.
+- `get_mag.py` & `get_mag_ase.py` – print per-atom magnetizations; the former reports the `tot` column via `brain.outcar.get_total_magnetization` (can take element/index selectors), while the latter relies purely on ASE and supports `--outcar`, `--index`, and JSON/text outputs.
 - `get_mass_center.py` – calculate the center of mass from `POSCAR`/`CONTCAR`, optionally write a `DIPOL` line back into an `INCAR` file.
 - `zpe.py` – unified ZPE helper for `OUTCAR`. By default it prints the zero-point energy in eV, and it can also report the Helmholtz correction at a chosen temperature with `--temperature` plus any imaginary modes with `--show-imag`.
 
@@ -94,7 +94,7 @@ The local merge adds a larger legacy toolbox into `actions_py/`. Many of these s
 - `dihedral.py` – calculate or inspect a dihedral angle from selected atoms.
 - `dire2cart.py` – convert direct coordinates to Cartesian coordinates.
 - `get_active_sites.py` – identify likely adsorption sites on a surface structure.
-- `get_intact_mol.py` – detect or extract intact molecular fragments from a slab calculation.
+- `deprecated/get_intact_mol.py` – archived; requires the legacy `lignin_ga` module.
 - `get_poscar.py` – generate or rewrite a `POSCAR` from intermediate data.
 - `get_poscar_from_g09.py` – convert Gaussian output into a VASP `POSCAR`.
 - `get_slab.py` – build a slab model from a bulk structure.
@@ -103,7 +103,7 @@ The local merge adds a larger legacy toolbox into `actions_py/`. Many of these s
 - `hbond_correct.py` – apply geometry corrections for hydrogen-bonded structures.
 - `merge.py` – merge two structures or datasets into a combined output.
 - `rotate.py` – rotate a structure or selected atoms.
-- `rotate_gas.py` – rotate a gas-phase molecule before adsorption or placement.
+- `deprecated/rotate_gas.py` – archived; requires the legacy `gpm` module.
 - `switch_layers.py` – exchange or relabel slab layers.
 - `wrap_atoms.py` – wrap atoms back into the unit cell.
 - `xyz2mol.py` – convert XYZ coordinates into a molecule representation for downstream workflows.
@@ -119,26 +119,26 @@ The local merge adds a larger legacy toolbox into `actions_py/`. Many of these s
 - `check_geo_Ru.py` – geometry checker specialized for Ru systems.
 - `check_geos.py` – batch-check many geometry folders from one command.
 - `d2_dic.py` – expose DFT-D2 correction constants or lookup data.
-- `entropy.py` – estimate entropic contributions from tabulated molecular data.
-- `get_G_NxHy.py` – estimate free-energy terms for NxHy species.
+- `entropy.py` – harmonic vibrational S, TS and ZPE from a frequency OUTCAR: `entropy.py [T] [-i OUTCAR] [--gas]` (`--gas` drops the six lowest real modes).
+- `get_G_NxHy.py` – free-energy terms for NxHy species: `get_G_NxHy.py SPECIES_DIR [T=400]` (gas or surf only).
 - `get_bib.py` – extract bibliography information from stored references.
 - `get_data_infor.py` – collect summary information from calculation outputs.
 - `deprecated/get_energy.py` – archived Gaussian-log energy utility; requires the legacy `gpm` module.
-- `get_entropy.py` – retrieve entropy estimates for known gas-phase species.
+- `get_entropy.py` – gas ZPE, T·S_gas and Campbell–Sellers T·S_ads (0.70 S_gas − 3.3 k_B) from `./OUTCAR` and `./freq/`; options `--temperature --pressure --geometry --symmetry --spin` (defaults: NH3).
 - `get_file_name_from_log.py` – recover referenced file names from log files.
 - `get_gas_N2.py` – prepare or analyze gas-phase `N2` reference calculations.
 - `get_pdf_infor.py` – extract metadata or text snippets from PDF files.
-- `get_species_entropy.py` – return entropy values for a named species.
-- `job_check.py` – summarize job-state or calculation health for one or more folders.
-- `job_path.py` – report calculation paths associated with tracked jobs.
+- `get_species_entropy.py` – harmonic G = E + ZPE − TS of an adsorbate from `./OUTCAR` and `./freq/OUTCAR`; `--temperature`.
+- `deprecated/job_check.py` – archived (PBS auto-qsub, broken); use `autocheck.sh`.
+- `job_path.py` – print the working directory of a Slurm job ID (wraps `brain.job.get_path`).
 - `linear_fit.py` – run a simple linear regression on tabulated data.
 - `model_sim.py` – compare model outputs or calculate similarity metrics.
 - `overlap.py` – compute overlap-like metrics between datasets or structures.
 - `plot_lienar.py` – lightweight wrapper around the shared linear-fit plotting helper.
 - `plot_neb.py` – lightweight wrapper around the shared NEB plotting helper.
-- `ring_count.py` – count ring motifs in a molecular graph or structure.
+- `ring_count.py` – count ring motifs: `ring_count.py [structure] [-o OUT] [--cutoff]`.
 - `wplot.py` – unified work-function plotting helper. Use the default `--mode locpot-z` to plot `LOCPOT_Z` from `vtotav.py`, or `--mode locpot` to compute and plot the planar-average potential directly from `LOCPOT` and `OUTCAR`.
-- `xps.py` – estimate or summarize XPS-related shifts/data from calculations.
+- `xps.py` – write a core-level-shift POSCAR with the excited atom moved to its own leading species block.
 
 ### Electronic-structure setup
 

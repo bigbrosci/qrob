@@ -1,116 +1,83 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+"""Vibrational entropy and zero-point energy from a VASP frequency OUTCAR.
+
+Originally written by Qiang Li (ICIQ, 2018-2019).
+
+Only vibrations are considered (harmonic oscillator); there is no electronic
+contribution and translations/rotations of surface species are not treated.
+Ref: Atkins' Physical Chemistry, 10th ed., vibrational contribution, p. 642.
+
+Usage:
+    entropy.py [TEMPERATURE_K] [-i OUTCAR] [--gas]
+
+``--gas`` drops the six lowest real modes (translations and rotations of a
+nonlinear molecule) before computing the vibrational entropy.
+"""
+
 import sys
 from pathlib import Path
 
 repo_root = Path(__file__).resolve().parent.parent
-brain_root = repo_root / "brain"
-for candidate in (repo_root, brain_root):
-    if str(candidate) not in sys.path:
-        sys.path.insert(0, str(candidate))
+if str(repo_root) not in sys.path:
+    sys.path.insert(0, str(repo_root))
 
 from actions_py.bootstrap import ensure_repo_root
 
 ensure_repo_root()
 
-'''
-Writen By Qiang Li from ICIQ in 10-03-2018
-Updated 07-03-2019
-This script is used to calculate
-1) the vibration contributions to the entropy under specific temperature
-2) zero point energies
+import argparse
+import math
 
-Only vibrations are considered,No Electron contribitions.
-Translation and Rotation contributions on the surface are simplified.
-
-Ref: Atkin's Physical chemistry, 10th Edition, Statistical thermodynamics: the vibrational Contribution, Page: 642
-
-To use it: python entropy.py 273.15  
-273.15 is the Temperature, of course you can use other T values in K)
-
-'''
-import sys, os
-import math 
-from outcar import *
 from scipy import constants as con
 
+from brain.outcar import get_incar, get_vibrational_modes
 
-#if len(sys.argv) == 2:
-#    Tem = float(sys.argv[1])  # Temperature
-
-if len(sys.argv) == 1:
-    Tem = 298.15
-#    sum_pf, TS = cal_entropy(nu_list_simplified, Tem)
-
-elif len(sys.argv) == 2:
-    Tem = float(sys.argv[1])  # Temperature
-#    sum_pf, TS = cal_entropy(nu_list_simplified, Tem)
-else:
-    print('Command to use: entropy 293  (293 is the temperature in K)')    
-
-h_p = con.h   # 6.62606957E-34 # J*s Plank Constant
-k_b = con.k   # 1.38064852E-23 # m²*kg*s⁻²*K⁻¹ Boltzman Constant 
-R_gas = con.R # 8.3144598      # J*mol⁻¹*K⁻¹ Gas Constant 
-l_s = con.c   # 299792458      # light speed m * s ⁻¹ 
-beta = 1/(k_b * Tem)
+FREQ_IBRION = {"5", "6", "7", "8"}
+J_PER_MOL_TO_EV = 1.0 / (1000.0 * 96.485)  # J/mol -> eV (kJ/mol per eV = 96.485)
 
 
-#    x_i = h_p * float(nu) * l_s * / (k_b * Tem) 
+def mode_entropy(wavenumber_cm: float, temperature: float) -> float:
+    """Molar vibrational entropy (J mol-1 K-1) of one harmonic mode."""
+    x = con.h * wavenumber_cm * 100.0 * con.c / (con.k * temperature)
+    return con.R * (x / math.expm1(x) - math.log(-math.expm1(-x)))
 
 
-dict_incar = get_incar()
-if dict_incar.get('IBRION') not in ['5', '6', '7', '8']:
-    print('This is not frequency calculation!')
-    exit()    
+def vibrational_entropy(wavenumbers, temperature):
+    """Return (S in eV/K, T*S in eV)."""
+    s_ev = sum(mode_entropy(nu, temperature) for nu in wavenumbers) * J_PER_MOL_TO_EV
+    return s_ev, temperature * s_ev
 
 
-def check_freq():
-    nwrite = dict_incar.get('NWRITE')
-    nu_list, zpe_list = get_freq()
-#    if nwrite == 3:
-#        '''For NWRITE = 3, each frequency is written twice in OUTCAR.   '''
-#        nu_list = list(set(nu_list)) 
-#        zpe_list = list(set(zpe_list))
-    set(nu_list) 
-    set(zpe_list)
-    return nu_list, zpe_list
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("temperature", nargs="?", type=float, default=298.15, help="Temperature in K (default: 298.15)")
+    parser.add_argument("-i", "--input", default="OUTCAR", help="Frequency OUTCAR (default: OUTCAR)")
+    parser.add_argument("--gas", action="store_true", help="Drop the six lowest real modes (nonlinear gas molecule)")
+    args = parser.parse_args(argv)
 
-def get_pf(nu): 
-    '''calculate partition function for one vibration mode'''
-    x_i = h_p * float(nu) * l_s * beta
-    pf_l  = x_i / (math.exp(x_i) - 1)   # Left part in the entropy equation 
-    pf_r  = math.log(1 - math.exp(-x_i)) 
-    pf    = pf_l - pf_r 
-    entropy =  R_gas * pf 
-    return entropy
+    if args.temperature <= 0:
+        parser.error("temperature must be positive")
+    if not Path(args.input).is_file():
+        print(f"OUTCAR not found: {args.input}", file=sys.stderr)
+        return 1
+    if get_incar(args.input).get("IBRION") not in FREQ_IBRION:
+        print("This is not a frequency calculation (IBRION not in 5-8).", file=sys.stderr)
+        return 1
 
-def simplify(nu_list):
-    '''Generally the modes below 200 are translations and rotations.'''
-    reduce_l = nu_list
-    for i, nu in enumerate(nu_list):
-        if nu <= 200:
-            reduce_l[i] = 200
-    return reduce_l        
-
-def cal_entropy(nu_list, Tem):  
-    '''  Calculate the Entropy S:
-        1) i * 100: convert cm-1 to m-1
-        2) /1000/96.486 : convert J * K⁻¹ * mol⁻¹ to eV * K⁻¹ from http://web.utk.edu/~rcompton/constants '''
-    sum_pf =  sum(get_pf(i*100) for i in nu_list)  / (1000 *  96.485)
-    TS = Tem * sum_pf  # entropy contribution: T * S     
-    return sum_pf, TS
-
-nu_list, zpe_list = check_freq()
-E_zpe = sum(zpe_list)/2000  # calculate ZPE 1) Sum(hv)/2  2) convert meV to eV
-
-#nu_list_simplified = simplify(nu_list)
-#sum_pf, TS = cal_entropy(nu_list_simplified, Tem)
-#### Unsimplified TS
-#For  Gas
-sum_pf, TS = cal_entropy(nu_list[:-3], Tem)
-#For Surface
-sum_pf, TS = cal_entropy(nu_list, Tem)
-
-print('Temperature (K):\t%s\tS (eV/K):\t%6.7f\tTS (eV):\t%6.4f \tE_ZPE (eV):\t%6.4f' %(Tem, sum_pf, TS, E_zpe))
+    real = [mode for mode in get_vibrational_modes(args.input) if not mode.imaginary]
+    if not real:
+        print("No real vibrational modes found.", file=sys.stderr)
+        return 1
+    e_zpe = sum(mode.energy_mev for mode in real) / 2000.0
+    wavenumbers = sorted(mode.wavenumber_cm for mode in real)
+    if args.gas:
+        wavenumbers = wavenumbers[6:]
+    s_ev, ts = vibrational_entropy(wavenumbers, args.temperature)
+    print("Temperature (K):\t%s\tS (eV/K):\t%6.7f\tTS (eV):\t%6.4f \tE_ZPE (eV):\t%6.4f"
+          % (args.temperature, s_ev, ts, e_zpe))
+    return 0
 
 
+if __name__ == "__main__":
+    sys.exit(main())

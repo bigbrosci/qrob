@@ -23,7 +23,7 @@ if not brain_path.exists():
     print(f"Error: Brain module not found at {brain_path}")
     sys.exit(1)
 
-from incar import standard_incar, tasks_incar
+from incar import magmom_string, standard_incar, tasks_incar
 
 # Try to import data module for DFT+U and ISPIN calculations
 try:
@@ -455,21 +455,8 @@ def calculate_magmom():
             if os.path.isfile(path):
                 try:
                     atoms = read(path, format='vasp')
-                    symbols = atoms.get_chemical_symbols()
-                    
-                    element_counts = {}
-                    for symbol in symbols:
-                        if symbol in element_counts:
-                            element_counts[symbol] += 1
-                        else:
-                            element_counts[symbol] = 1
-                    
-                    magmom_list = []
-                    for symbol, count in element_counts.items():
-                        magmom_per_atom = mag_value.get(symbol, 0.0)
-                        magmom_list.append(f"{count}*{magmom_per_atom}")
-                    
-                    magmom_str = "  ".join(magmom_list)
+                    # Same rule as the command-line generator (brain.incar).
+                    magmom_str = magmom_string(atoms.get_chemical_symbols())
                     
                     return jsonify({
                         'success': True,

@@ -48,7 +48,8 @@ allowed = "xyzXYZ"
 direction = sys.argv[2].lstrip()
 if allowed.find(direction) == -1 or len(direction)!=1 :
     print("** WARNING: The direction was input incorrectly.")
-    print("** Setting to z-direction by default.")  
+    print("** Setting to z-direction by default.")
+    direction = "z"
 if direction.islower():
     direction = direction.upper()
 filesuffix = "_%s" % direction
@@ -135,7 +136,7 @@ if 'LOCPOT' in LOCPOTfile:
     outputfile.write("#  Distance(Ang)     Potential(eV)\n")
 else:
     outputfile.write("#  Distance(Ang)     Chg. density (e/Ang)\n")
-xdiff = latticelength[idir]/float(ngridpts[idir]-1)
+xdiff = latticelength[idir]/float(ngridpts[idir])
 for i in range(ngridpts[idir]):
     x = i*xdiff
     outputfile.write("%15.8g %15.8g\n" % (x,average[i]))

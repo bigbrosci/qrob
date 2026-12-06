@@ -30,12 +30,12 @@ The `actions_bash/` folder collects quick shell wrappers for common VASP chores 
 ### `get_mag.sh`
 - **Purpose:** Extract magnetization entries from `OUTCAR` for particular atoms or the entire block.
 - **Usage:** `get_mag.sh <atom-index> [index …]` or `get_mag.sh all`
-- **Details:** Assumes `OUTCAR` plus `CONTCAR`/`POSCAR` are present; the script prints the requested lines from the last magnetization block.
+- **Details:** Assumes `OUTCAR` plus `CONTCAR` (preferred) or `POSCAR` are present; the script prints the requested lines from the last magnetization block.
 
 ### `get_ts.sh`
 - **Purpose:** Pick a transition-state image from multiple NEB directories for follow-up frequency calculations.
 - **Usage:** `get_ts.sh`
-- **Details:** Calls `liste.sh`, sorts the reported energies, and prints the job name reported by the VTST helper.
+- **Details:** Calls `liste.sh`, sorts the energies numerically (`sort -g`), and prints the highest-energy line.
 
 ### `liste.sh`
 - **Purpose:** Display the most recent energy for jobs in `list`, or scan subdirectories when `list` is absent.
@@ -50,12 +50,12 @@ The `actions_bash/` folder collects quick shell wrappers for common VASP chores 
 ### `save_calculations.sh`
 - **Purpose:** Archive the main output files by appending a suffix, keeping the current run’s data intact.
 - **Usage:** `save_calculations.sh [tag]`
-- **Details:** Moves `CONTCAR`, `POSCAR`, `OUTCAR`, `DOSCAR`, `XDATCAR`, `OSZICAR`, and `vasprun.xml` to versions with the tag (or an auto-incremented number) and copies the tagged `CONTCAR` back to `POSCAR`.
+- **Details:** Moves `CONTCAR`, `POSCAR`, `OUTCAR`, `DOSCAR`, `XDATCAR`, `OSZICAR`, and `vasprun.xml` to versions with the tag (or an auto-incremented number) and copies the tagged `CONTCAR` back to `POSCAR` (falls back to the saved `POSCAR` if `CONTCAR` is empty). Refuses to overwrite existing tagged files, skips missing files, and exits 1 when nothing usable was found, so `autocheck.sh` does not resubmit.
 
 ### `zpe.sh`
 - **Purpose:** Estimate the zero-point energy correction from `OUTCAR` vibrational frequencies.
-- **Usage:** `zpe.sh`
-- **Details:** Sums the `f  =` energy terms, divides by 2000, and prints the resulting value.
+- **Usage:** `zpe.sh [OUTCAR]`
+- **Details:** Sums the real-mode `f  =` energies of the first mode block only (NWRITE=3 repeats ignored), divides by 2000, and prints the value.
 
 ## Tips
 - These scripts are most reliable when run from the same directory that contains the VASP outputs they read or modify.

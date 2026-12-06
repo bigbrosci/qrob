@@ -210,6 +210,11 @@ def _ordered_symbols_and_counts(symbols: list[str]) -> tuple[list[str], list[int
     return ordered_symbols, counts
 
 
+def _cartesian(fractional: list[list[float]], lattice: list[list[float]]) -> list[list[float]]:
+    """Convert fractional rows to Cartesian (A); vasprun stores fractional."""
+    return [[sum(f[k] * lattice[k][j] for k in range(3)) for j in range(3)] for f in fractional]
+
+
 def _resolve_system_name(base_dir: Path) -> str:
     for candidate in ("CONTCAR", "POSCAR"):
         path = base_dir / candidate
@@ -233,6 +238,11 @@ def parse_vasprun_to_mlab_configurations(vasprun_path: str | Path, ctifor: float
         raise ValueError(f"Could not read atom symbols from {vasprun}")
 
     ordered_symbols, counts = _ordered_symbols_and_counts(atom_symbols_all)
+    # ML_AB lists atoms grouped by type.  When an element appears in more than
+    # one POSCAR block (e.g. Cu O Cu), positions and forces must be permuted to
+    # that grouping; otherwise they no longer match the type counts.
+    permutation = [i for symbol in ordered_symbols
+                   for i, atom_symbol in enumerate(atom_symbols_all) if atom_symbol == symbol]
     steps = iter_calculation_steps(vasprun)
     configurations: list[MLABConfiguration] = []
     for step in steps:
@@ -244,9 +254,9 @@ def parse_vasprun_to_mlab_configurations(vasprun_path: str | Path, ctifor: float
                 atom_symbols=ordered_symbols,
                 atom_counts=counts,
                 cell_vectors=step.lattice,
-                atom_positions=step.positions,
-                total_energy=step.energy if step.energy is not None else 0.0,
-                atom_forces=step.forces,
+                atom_positions=_cartesian([step.positions[i] for i in permutation], step.lattice),
+                total_energy=step.energy,
+                atom_forces=[step.forces[i] for i in permutation],
                 stress_kbar=step.stress,
                 ctifor=ctifor,
             )

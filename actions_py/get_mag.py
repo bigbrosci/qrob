@@ -25,7 +25,7 @@ from actions_py.bootstrap import ensure_repo_root
 
 ensure_repo_root()
 
-from brain.outcar import get_mag
+from brain.outcar import get_total_magnetization
 from brain.poscar import parse_atom_targets
 
 try:
@@ -41,26 +41,19 @@ def read_poscar_symbols(poscar_path: str) -> list[str]:
     return atoms.get_chemical_symbols()
 
 
-def total_magmom(mag_values) -> float:
-    """Sum the s/p/d magnetization components into a single moment."""
-    return float(sum(float(x) for x in mag_values))
-
-
-def write_csv(out_csv: str, symbols: list[str], mag_dict: dict[int, list[float]]) -> None:
+def write_csv(out_csv: str, symbols: list[str], mag_dict: dict[int, float]) -> None:
     with open(out_csv, "w", newline="", encoding="utf-8") as fh:
         writer = csv.writer(fh)
         writer.writerow(["index", "element", "magmom"])
         for idx0, elem in enumerate(symbols):
-            mag_values = mag_dict.get(idx0 + 1, [])
-            writer.writerow([idx0, elem, total_magmom(mag_values)])
+            writer.writerow([idx0, elem, float(mag_dict.get(idx0 + 1, 0.0))])
 
 
-def print_rows(indices: list[int], symbols: list[str], mag_dict: dict[int, list[float]]) -> None:
+def print_rows(indices: list[int], symbols: list[str], mag_dict: dict[int, float]) -> None:
     print("index,element,magmom")
     for idx0 in indices:
         elem = symbols[idx0] if 0 <= idx0 < len(symbols) else "N/A"
-        mag_values = mag_dict.get(idx0 + 1, [])
-        print(f"{idx0},{elem},{total_magmom(mag_values)}")
+        print(f"{idx0},{elem},{float(mag_dict.get(idx0 + 1, 0.0))}")
 
 
 def main() -> int:
@@ -83,7 +76,7 @@ def main() -> int:
         print(f"Error parsing targets: {exc}", file=sys.stderr)
         return 3
 
-    mag_dict = get_mag()
+    mag_dict = get_total_magnetization("OUTCAR")
 
     out_csv = "Magnetization.csv"
     try:

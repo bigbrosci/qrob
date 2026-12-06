@@ -52,11 +52,7 @@ def get_potcar_data(version: str = '64') -> Dict:
         data_file = library / 'data_potcars'
     if not data_file.exists():
         return {}
-    text = data_file.read_text()
-    try:
-        return ast.literal_eval(text)
-    except Exception:
-        return eval(text)
+    return ast.literal_eval(data_file.read_text())
 
 
 def concatenate(ele_list: List[str], version: str = '64', out_path: str = 'POTCAR') -> None:

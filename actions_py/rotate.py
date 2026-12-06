@@ -30,10 +30,18 @@ Command: rotate.py atom_A atom_B atom_1 atom_2 ... Angle
 For example: to rotate the C H O atoms 15 degree along the axis formed by No.2 and No.10 atoms.
 rotate.py 2 10 C H O 15 
 '''
+def print_rotate():
+    print('''Rotate atoms about the axis through atom_A and atom_B (0-based indices).
+Command: rotate.py atom_A atom_B atom_1 atom_2 ... Angle
+Example: rotate.py 2 10 C H O 15    (C, H and O atoms by 15 degrees)
+Use the same atom twice (rotate.py 2 2 ...) to rotate about z through it.
+POSCAR must use Cartesian coordinates; output: POSCAR_rotated''')
+
+
 raw_infor = sys.argv[1:]
 if len(raw_infor) < 4:
     print_rotate()
-    exit()
+    sys.exit(1)
     
 lines = read_car('POSCAR')[0]
 infor = get_rotate_infor(lines, raw_infor)

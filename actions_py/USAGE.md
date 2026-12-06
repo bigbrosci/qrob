@@ -96,8 +96,14 @@ Convergence classification and automation exit codes remain unchanged.
 Energy readers retain their energy definitions: `get_energy()` returns
 `energy(sigma->0)`, while `get_toten()` returns free-energy TOTEN.
 `get_GS_species.py` retains its explicit TOTEN fallback. The shared frequency
-reader preserves repeated modes; individual thermochemistry scripts retain
-their existing deduplication and cutoff policies.
+reader preserves repeated modes. Since 2026-12, thermochemistry scripts
+(`zpe.py`, `zpe.sh`, `entropy.py`, `get_entropy.py`, `get_species_entropy.py`,
+`get_GS_species.py`, `get_G_NxHy.py`) use `brain.outcar.get_vibrational_modes()`,
+which takes one complete mode block: NWRITE=3 repeats are counted once and
+degenerate modes are kept (the old value-based deduplication dropped them).
+`get_G_NxHy.py` keeps its 100 cm-1 floor. `get_mag.py`, `update_incar.py` read
+only the `tot` column via `get_total_magnetization()`; the old `get_mag.py`
+summed s+p+d+tot and reported twice the moment.
 
 These readers are used by the thermochemistry, magnetization, bandgap,
 NEB plotting, database update, and job-checking commands. `zpe.py` needs ASE

@@ -1,55 +1,63 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+"""Read fixed-cell VASP 5 XDATCAR files.
+
+@author: qli.  Since 2026-12 nothing is read at import time: the functions
+take an optional ``path`` (default ./XDATCAR) and the file is parsed once per
+path and cached.  Block numbers start at 1; each returned line is a raw
+coordinate line (the first line of a block is its "Direct configuration=").
 """
-Read XDATCAR files
-@author: qli
-"""
+import os
+
 import numpy as np
-import os 
+
+_CACHE = {}
+
+
 def split_l(line):
-    list_line = line.strip().split()
-    return list_line
+    return line.strip().split()
 
-if os.path.isfile('./XDATCAR'):
-    file_in = open('XDATCAR', 'r')
-    lines_xd = file_in.readlines()
-    file_in.close()
-    system = lines_xd[0]    
-    scale  = float(split_l(lines_xd[1])[0])
-    la1 = np.array([float(i) for i in split_l(lines_xd[2])])
-    la2 = np.array([float(i) for i in split_l(lines_xd[3])])
-    la3 = np.array([float(i) for i in split_l(lines_xd[4])])
-    vector   = np.transpose(np.array([la1, la2, la3]))
-    elements = split_l(lines_xd[5])
-    ele_num  = [int(i) for i in split_l(lines_xd[6])]
-    ele_sum  = sum(ele_num)
-    num_block = (len(lines_xd) - 7 ) / (ele_sum + 1)  # how many steps optimized in the calculation
-else: 
-    print('There is no XDATCAR file in path: %s' %(os.path.abspath('.')))
-    exit
 
-def get_block_num():
-    num = 0
-    look_up = 'Direct'
-    for line in lines_xd:
-        if look_up in line:
-            num += 1 
-    return num
-        
-def get_block_from_xdatcar(num):
-    n_start = (num - 1) * (ele_sum + 1) + 7
-    n_end   = (num) * (ele_sum + 1) + 7 
-    list_block = lines_xd[n_start : n_end]
-    return list_block
+class Xdatcar:
+    def __init__(self, path="XDATCAR"):
+        if not os.path.isfile(path):
+            raise FileNotFoundError("There is no XDATCAR file: %s" % os.path.abspath(path))
+        with open(path) as handle:
+            self.lines = handle.readlines()
+        lines = self.lines
+        self.system = lines[0]
+        self.scale = float(split_l(lines[1])[0])
+        la = [np.array([float(i) for i in split_l(lines[k])]) for k in (2, 3, 4)]
+        self.vector = np.transpose(np.array(la))
+        self.elements = split_l(lines[5])
+        self.ele_num = [int(i) for i in split_l(lines[6])]
+        self.ele_sum = sum(self.ele_num)
+        # number of ionic steps stored in the file
+        self.num_block = (len(lines) - 7) // (self.ele_sum + 1)
 
-def get_atom_from_xdatcar(num_block, num_atom):
-    list_block = get_block_from_xdatcar(num_block)
-    return list_block[num_atom]
 
-def get_atoms_from_xdatcar(num_block, num_list):
-    lines_xd_atoms = []
-    list_block = get_block_from_xdatcar(num_block)
-    for i in num_list:
-        lines_xd_atoms.append(list_block[i])        
-    return lines_xd_atoms
+def load(path="XDATCAR"):
+    key = os.path.abspath(path)
+    if key not in _CACHE:
+        _CACHE[key] = Xdatcar(path)
+    return _CACHE[key]
 
+
+def get_block_num(path="XDATCAR"):
+    return sum(1 for line in load(path).lines if "Direct" in line)
+
+
+def get_block_from_xdatcar(num, path="XDATCAR"):
+    data = load(path)
+    n_start = (num - 1) * (data.ele_sum + 1) + 7
+    n_end = num * (data.ele_sum + 1) + 7
+    return data.lines[n_start:n_end]
+
+
+def get_atom_from_xdatcar(num_block, num_atom, path="XDATCAR"):
+    return get_block_from_xdatcar(num_block, path)[num_atom]
+
+
+def get_atoms_from_xdatcar(num_block, num_list, path="XDATCAR"):
+    block = get_block_from_xdatcar(num_block, path)
+    return [block[i] for i in num_list]

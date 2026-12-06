@@ -29,7 +29,7 @@ ensure_repo_root()
 import argparse
 import os
 
-from brain.outcar import get_energy, get_frequencies
+from brain.outcar import get_energy, get_vibrational_modes
 
 
 def extract_epot_from_outcar(path: str) -> float:
@@ -37,13 +37,19 @@ def extract_epot_from_outcar(path: str) -> float:
 
 
 def extract_vib_energies_from_outcar(path: str) -> tuple[list[float], list[float]]:
-    _, real_mev, imag, _ = get_frequencies(path)
-    return [value / 1000.0 for value in real_mev], imag
+    """Return real mode energies (eV) and imaginary wavenumbers (cm-1).
+
+    One complete mode block is used, so NWRITE=3 repeats are not double
+    counted while degenerate modes are kept.
+    """
+    modes = get_vibrational_modes(path)
+    real = [mode.energy_mev / 1000.0 for mode in modes if not mode.imaginary]
+    imag = [mode.wavenumber_cm for mode in modes if mode.imaginary]
+    return real, imag
 
 
 def extract_zpe_mev_terms(path: str) -> list[float]:
-    real, real_mev, _, _ = get_frequencies(path)
-    return [energy for _, energy in dict.fromkeys(zip(real, real_mev))]
+    return [mode.energy_mev for mode in get_vibrational_modes(path) if not mode.imaginary]
 
 
 def main(argv=None) -> int:
@@ -74,10 +80,9 @@ def main(argv=None) -> int:
         print(f"OUTCAR not found: {outcar_path}", file=sys.stderr)
         return 1
 
-    real, real_mev, imag_freqs, _ = get_frequencies(outcar_path)
-    zpe_terms = [energy for _, energy in dict.fromkeys(zip(real, real_mev))]
-    vib_energies = [value / 1000.0 for value in real_mev]
-    if not zpe_terms and not vib_energies:
+    vib_energies, imag_freqs = extract_vib_energies_from_outcar(outcar_path)
+    zpe_terms = [value * 1000.0 for value in vib_energies]
+    if not zpe_terms and not imag_freqs:
         print("No vibrational information was parsed from OUTCAR.", file=sys.stderr)
         return 1
 

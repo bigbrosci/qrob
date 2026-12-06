@@ -31,7 +31,7 @@ except Exception:  # pragma: no cover - optional dependency
 REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
-from brain.outcar import get_mag
+from brain.outcar import get_total_magnetization
 INCAR_PATH = REPO_ROOT / "brain" / "incar.py"
 CSV_NAME = "Magnetization.csv"
 
@@ -47,7 +47,7 @@ def read_symbols(structure_path: Path) -> List[str]:
 
 def extract_total_moments(outcar_path: Path) -> List[float]:
     """Read only the final magnetization table's total column."""
-    return [values[-1] for values in get_mag(outcar_path).values()]
+    return list(get_total_magnetization(outcar_path).values())
 
 
 def locate_structure_file(folder: Path) -> Path | None:
