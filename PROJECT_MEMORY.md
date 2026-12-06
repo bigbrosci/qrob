@@ -116,7 +116,10 @@
   brain/.ipynb_checkpoints/..., brain/__pycache__/lattice.cpython-312.pyc;
   .gitignore adds .DS_Store and reports/.
 - Evidence: 90 passed (5 new tests); GUI index 200 with base python3.
-- Still open: get_pdf_infor.py not reviewed in depth; ML_AB vs VASP check.
+- Still open: ML_AB vs VASP check.
+- Later the same day: deleted actions_py/get_pdf_infor.py at the user's
+  request (no longer used; literature handled with AI tools). It had no
+  importers or registry entry; recoverable from git history (commit 119a3a8).
 
 ### 2026-10-30 - Move Standalone POTCAR Utility
 

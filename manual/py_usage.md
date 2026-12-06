@@ -127,7 +127,6 @@ The local merge adds a larger legacy toolbox into `actions_py/`. Many of these s
 - `get_entropy.py` – gas ZPE, T·S_gas and Campbell–Sellers T·S_ads (0.70 S_gas − 3.3 k_B) from `./OUTCAR` and `./freq/`; options `--temperature --pressure --geometry --symmetry --spin` (defaults: NH3).
 - `get_file_name_from_log.py` – recover referenced file names from log files.
 - `get_gas_N2.py` – prepare or analyze gas-phase `N2` reference calculations.
-- `get_pdf_infor.py` – extract metadata or text snippets from PDF files.
 - `get_species_entropy.py` – harmonic G = E + ZPE − TS of an adsorbate from `./OUTCAR` and `./freq/OUTCAR`; `--temperature`.
 - `deprecated/job_check.py` – archived (PBS auto-qsub, broken); use `autocheck.sh`.
 - `job_path.py` – print the working directory of a Slurm job ID (wraps `brain.job.get_path`).
