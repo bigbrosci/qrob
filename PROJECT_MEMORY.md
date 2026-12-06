@@ -2,8 +2,9 @@
 
 ## Current Summary - 2026-12-06
 
-- Latest change: systematic script review and upgrade, committed on branch
-  `upgrade/2026-12-script-review` (not merged into main, not pushed). Details in the
+- Latest change: systematic script review and upgrade (branch
+  `upgrade/2026-12-script-review`), fast-forward merged into main and pushed
+  to origin/main at the user's request on 2026-12-06 (1c14734..0311fbf). Details in the
   2026-12-06 task log entry. Results that change scientific output:
   get_mag.py values halved (old values were doubled); thermochemistry keeps
   degenerate modes and counts NWRITE=3 repeats once; Campbell-Sellers sign
